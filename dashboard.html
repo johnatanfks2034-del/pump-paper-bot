@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>PUMP.GROK // 7-AGENT BOT FLOW</title>
+<script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
+<style>
+  :root {
+    --bg: #030508;
+    --panel: rgba(10, 14, 22, 0.88);
+    --border: rgba(255, 255, 255, 0.08);
+    --text: #eef4ff;
+    --muted: #64748b;
+    --green: #00ff88;
+    --red: #ff2a5f;
+    --amber: #ffb800;
+    --cyan: #00e5ff;
+    --purple: #a855f7;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background-color: var(--bg);
+    background-image:
+      radial-gradient(circle at 50% 0%, rgba(0, 255, 136, 0.07), transparent 45%),
+      radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+    background-size: 100% 100%, 24px 24px;
+    color: var(--text);
+    font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+    min-height: 100vh;
+    padding: 16px 20px;
+    overflow-x: hidden;
+  }
+
+  /* TOP HUD */
+  .hud {
+    display: grid;
+    grid-template-columns: 1.4fr 1.6fr 1fr;
+    gap: 14px;
+    margin-bottom: 16px;
+  }
+  @media (max-width: 1050px) { .hud { grid-template-columns: 1fr; } }
+  .hud-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 16px 20px;
+    backdrop-filter: blur(12px);
+    position: relative;
+    overflow: hidden;
+  }
+  .brand-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .live-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--green); box-shadow: 0 0 12px var(--green);
+    animation: blink 1.4s infinite;
+  }
+  @keyframes blink { 0%,100% { opacity: 1; } 50% { opacity: .25; } }
+  .brand { font-size: 12px; font-weight: 700; letter-spacing: 2px; color: var(--muted); }
+  .paper-tag {
+    margin-left: auto; font-size: 10px; font-weight: 700; letter-spacing: 1px;
+    padding: 3px 8px; border-radius: 99px;
+    background: rgba(0, 229, 255, 0.1); color: var(--cyan);
+    border: 1px solid rgba(0, 229, 255, 0.25);
+  }
+  .big-equity {
+    display: flex; align-items: baseline; gap: 12px;
+  }
+  .big-equity .num {
+    font-size: 34px; font-weight: 800; letter-spacing: -1px;
+    font-variant-numeric: tabular-nums;
+  }
+  .big-equity .mult {
+    font-size: 16px; font-weight: 700; padding: 2px 9px; border-radius: 8px;
+    background: rgba(0, 255, 136, 0.14); color: var(--green);
+  }
+  .big-equity .mult.neg { background: rgba(255, 42, 95, 0.14); color: var(--red); }
+  .sub-stats { display: flex; gap: 16px; margin-top: 8px; font-size: 12px; color: var(--muted); }
+  .sub-stats b { color: var(--text); }
+
+  /* EQUITY CURVE */
+  .chart-wrap { height: 78px; width: 100%; margin-top: 4px; }
+  .chart-wrap svg { width: 100%; height: 100%; overflow: visible; }
+
+  /* MINI COUNTERS */
+  .counters { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; height: 100%; }
+  .c-box {
+    background: rgba(255,255,255,0.025); border: 1px solid var(--border);
+    border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; justify-content: center;
+  }
+  .c-box .k { font-size: 10px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); }
+  .c-box .v { font-size: 18px; font-weight: 800; margin-top: 2px; font-variant-numeric: tabular-nums; }
+
+  /* 7-AGENT FLOW PIPELINE */
+  .flow-bar {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 14px 18px;
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    overflow-x: auto;
+  }
+  .agent-node {
+    flex: 1; min-width: 115px;
+    background: rgba(255,255,255,0.025);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 10px 12px;
+    position: relative;
+    transition: border-color .25s, box-shadow .25s;
+  }
+  .agent-node.active {
+    border-color: rgba(0, 255, 136, 0.45);
+    box-shadow: 0 0 18px rgba(0, 255, 136, 0.12);
+  }
+  .agent-node .id { font-size: 10px; font-weight: 700; color: var(--cyan); letter-spacing: 1px; }
+  .agent-node .name { font-size: 13px; font-weight: 800; margin-top: 2px; }
+  .agent-node .desc { font-size: 10px; color: var(--muted); margin-top: 2px; }
+  .pipe {
+    width: 28px; height: 2px; flex-shrink: 0;
+    background: linear-gradient(90deg, rgba(0,229,255,.15), var(--green), rgba(0,229,255,.15));
+    background-size: 200% 100%;
+    animation: flow 1.6s linear infinite;
+    border-radius: 2px;
+  }
+  @keyframes flow { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+
+  /* MAIN ARENA */
+  .main-grid {
+    display: grid;
+    grid-template-columns: 2.2fr 1fr;
+    gap: 16px;
+  }
+  @media (max-width: 1000px) { .main-grid { grid-template-columns: 1fr; } }
+
+  .arena {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 16px;
+    min-height: 460px;
+  }
+  .sec-head {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 14px; font-size: 11px; font-weight: 700; letter-spacing: 1.4px; color: var(--muted);
+  }
+  .rings-arena {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
+    gap: 14px;
+  }
+  .ring-node {
+    background: radial-gradient(circle at center, rgba(255,255,255,0.03), rgba(5,8,14,0.9));
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 14px 10px 12px;
+    display: flex; flex-direction: column; align-items: center;
+    transition: transform .2s, border-color .25s, box-shadow .25s;
+    animation: popIn .25s ease-out;
+  }
+  @keyframes popIn { from { opacity: 0; transform: scale(.92); } to { opacity: 1; transform: scale(1); } }
+  .ring-node:hover { transform: translateY(-3px); border-color: rgba(255,255,255,0.2); }
+  .ring-node.buy-ready {
+    border-color: var(--green);
+    box-shadow: 0 0 26px rgba(0, 255, 136, 0.25);
+  }
+  .svg-wrap { position: relative; width: 96px; height: 96px; }
+  .svg-wrap svg { width: 96px; height: 96px; transform: rotate(-90deg); filter: drop-shadow(0 0 6px rgba(0,255,136,0.25)); }
+  .center-info {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center;
+  }
+  .center-info .sym { font-size: 13px; font-weight: 800; letter-spacing: .3px; }
+  .center-info .vol { font-size: 10px; color: var(--cyan); margin-top: 2px; font-weight: 600; }
+  .pills { display: flex; gap: 4px; margin-top: 10px; }
+  .p {
+    font-size: 9px; font-weight: 800; padding: 2px 5px; border-radius: 4px;
+    background: rgba(255,255,255,0.05); color: var(--muted);
+  }
+  .p.g { background: rgba(0,255,136,0.16); color: var(--green); }
+  .p.r { background: rgba(255,42,95,0.18); color: var(--red); }
+  .p.y { background: rgba(255,184,0,0.14); color: var(--amber); }
+
+  /* RIGHT COLUMN */
+  .right-col { display: flex; flex-direction: column; gap: 16px; }
+  .pos-card {
+    background: rgba(0, 255, 136, 0.04);
+    border: 1px solid rgba(0, 255, 136, 0.25);
+    border-radius: 12px; padding: 12px 14px; margin-bottom: 10px;
+  }
+  .pos-card.loss {
+    background: rgba(255, 42, 95, 0.05);
+    border-color: rgba(255, 42, 95, 0.3);
+  }
+  .pos-row { display: flex; justify-content: space-between; align-items: center; }
+  .pos-sym { font-weight: 800; font-size: 15px; }
+  .pos-pnl { font-weight: 800; font-size: 15px; }
+  .pos-meta { font-size: 11px; color: var(--muted); margin-top: 6px; display: flex; justify-content: space-between; }
+
+  .feed {
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 11px; display: flex; flex-direction: column; gap: 6px;
+    max-height: 290px; overflow-y: auto;
+  }
+  .ctrl-row { display: flex; gap: 8px; margin-top: 10px; }
+  .btn {
+    flex: 1; padding: 7px 10px; border-radius: 8px; font-size: 11px; font-weight: 800;
+    letter-spacing: .5px; cursor: pointer; border: 1px solid var(--border);
+    background: rgba(255,255,255,0.05); color: var(--text); transition: .15s;
+  }
+  .btn:hover { background: rgba(255,255,255,0.12); }
+  .btn.warn { border-color: rgba(255,184,0,0.4); color: var(--amber); background: rgba(255,184,0,0.08); }
+  .btn.danger { border-color: rgba(255,42,95,0.45); color: var(--red); background: rgba(255,42,95,0.1); }
+  .audit-bar {
+    display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px;
+    padding: 10px 14px; background: var(--panel); border: 1px solid var(--border);
+    border-radius: 12px; font-size: 11px; color: var(--muted); align-items: center;
+  }
+  .audit-chip {
+    padding: 3px 8px; border-radius: 6px; background: rgba(255,255,255,0.035);
+    border: 1px solid var(--border); font-weight: 700; color: var(--text);
+  }
+  .f-item {
+    padding: 7px 10px; border-radius: 8px;
+    background: rgba(255,255,255,0.025);
+    border-left: 3px solid #334155;
+    line-height: 1.35;
+  }
+  .f-item.buy { border-left-color: var(--green); background: rgba(0,255,136,0.06); }
+  .f-item.kill { border-left-color: var(--red); background: rgba(255,42,95,0.05); }
+  .green { color: var(--green); }
+  .red { color: var(--red); }
+  .empty { text-align: center; color: var(--muted); font-size: 12px; padding: 28px 0; }
+</style>
+</head>
+<body>
+
+  <!-- TOP HUD -->
+  <div class="hud">
+    <div class="hud-card">
+      <div class="brand-row">
+        <div class="live-dot"></div>
+        <div class="brand" id="brand-title">PUMP.GROK // BOT FLOW</div>
+        <div class="paper-tag" id="profile-tag">SNIPER • 0 SOL REAL</div>
+      </div>
+      <div class="big-equity">
+        <div class="num" id="eq-val">1.0000 SOL</div>
+        <div class="mult" id="eq-mult">1.00x</div>
+      </div>
+      <div class="sub-stats">
+        <span>Livre: <b id="free-sol">1.0000 SOL</b></span>
+        <span>PnL: <b id="pnl-pct">+0.00%</b></span>
+        <span id="clock" style="margin-left:auto">--:--:--</span>
+      </div>
+      <div class="ctrl-row">
+        <button class="btn warn" id="btn-pause" onclick="togglePause()">PAUSAR ENTRADAS</button>
+        <button class="btn danger" onclick="liquidateAll()">LIQUIDAR TUDO</button>
+      </div>
+    </div>
+
+    <div class="hud-card">
+      <div class="sec-head" style="margin-bottom:4px;">
+        <span>TRADINGVIEW EQUITY CURVE (AO VIVO)</span>
+        <span class="green" id="curve-status">META: 2.0x • ATIVO</span>
+      </div>
+      <div class="chart-wrap" id="tv-chart" style="height:82px;"></div>
+    </div>
+
+    <div class="hud-card" style="padding:12px;">
+      <div class="counters">
+        <div class="c-box">
+          <div class="k">Tokens Vistos</div>
+          <div class="v" id="c-seen">0</div>
+        </div>
+        <div class="c-box">
+          <div class="k">Filtrados (Kills)</div>
+          <div class="v red" id="c-kills">0</div>
+        </div>
+        <div class="c-box">
+          <div class="k">Winrate</div>
+          <div class="v green" id="c-wr">0%</div>
+        </div>
+        <div class="c-box">
+          <div class="k">Profit Factor</div>
+          <div class="v" style="color:var(--cyan)" id="c-dumps">0.00</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 7-AGENT FLOW PIPELINE -->
+  <div class="flow-bar">
+    <div class="agent-node active" id="ag-1"><div class="id">01 / AGENT</div><div class="name">SCOUT</div><div class="desc" id="d-scout">0 launches</div></div>
+    <div class="pipe"></div>
+    <div class="agent-node active" id="ag-2"><div class="id">02 / FILTER</div><div class="name">RUG</div><div class="desc" id="d-rug">0 killed</div></div>
+    <div class="pipe"></div>
+    <div class="agent-node active" id="ag-3"><div class="id">03 / FILTER</div><div class="name">BUNDLE</div><div class="desc" id="d-bundle">0 killed</div></div>
+    <div class="pipe"></div>
+    <div class="agent-node active" id="ag-4"><div class="id">04 / FILTER</div><div class="name">WHALES</div><div class="desc">3+ smart</div></div>
+    <div class="pipe"></div>
+    <div class="agent-node active" id="ag-5"><div class="id">05 / FILTER</div><div class="name">HEAT</div><div class="desc">vol 3x / 5m</div></div>
+    <div class="pipe"></div>
+    <div class="agent-node" id="ag-6"><div class="id">06 / EXEC</div><div class="name">CHIEF</div><div class="desc" id="d-chief">4 greens = buy</div></div>
+    <div class="pipe"></div>
+    <div class="agent-node" id="ag-7"><div class="id">07 / GUARD</div><div class="name">EXIT GUARD</div><div class="desc" id="d-exit">0 open</div></div>
+  </div>
+
+  <!-- AUDITORIA DE REJEIÇÕES -->
+  <div class="audit-bar">
+    <span style="font-weight:800;letter-spacing:1px;">AUDITORIA DE REJEIÇÕES:</span>
+    <span class="audit-chip" id="a-rug">Rug: 0</span>
+    <span class="audit-chip" id="a-bundle">Bundle: 0</span>
+    <span class="audit-chip" id="a-dev">DevWatch: 0</span>
+    <span class="audit-chip" id="a-wash">Wash: 0</span>
+    <span class="audit-chip" id="a-chase">Anti-Chase: 0</span>
+    <span class="audit-chip" id="a-recheck">Recheck: 0</span>
+    <span class="audit-chip" id="a-stale">Stale: 0</span>
+  </div>
+
+  <!-- MAIN ARENA + RIGHT RAIL -->
+  <div class="main-grid">
+    <div class="arena">
+      <div class="sec-head">
+        <span>LIVE COIN RINGS — CADA SEGMENTO ACENDE VERDE (PASS) OU VERMELHO (KILL)</span>
+        <span id="arena-count">0 ATIVOS</span>
+      </div>
+      <div class="rings-arena" id="rings-arena">
+        <div class="empty">Escutando lançamentos do Pump.fun...</div>
+      </div>
+    </div>
+
+    <div class="right-col">
+      <div class="arena" style="min-height:auto;">
+        <div class="sec-head">
+          <span>07 / EXIT GUARD — POSIÇÕES</span>
+          <span id="pos-badge">0 / 5</span>
+        </div>
+        <div id="pos-wrap"><div class="empty">Aguardando moeda 4/4 verde...</div></div>
+      </div>
+
+      <div class="arena" style="min-height:auto;">
+        <div class="sec-head">
+          <span>ÚLTIMOS TRADES FECHADOS</span>
+        </div>
+        <div class="feed" id="closed-feed" style="max-height:170px;"></div>
+      </div>
+
+      <div class="arena" style="min-height:auto;">
+        <div class="sec-head">
+          <span>FLOW EXECUTION FEED</span>
+        </div>
+        <div class="feed" id="feed"></div>
+      </div>
+    </div>
+  </div>
+
+<script>
+let tvChart = null;
+let areaSeries = null;
+const markers = [];
+let lastBuys = 0;
+let lastClosed = 0;
+
+function initChart() {
+  const el = document.getElementById('tv-chart');
+  if (!window.LightweightCharts || !el) return;
+  tvChart = LightweightCharts.createChart(el, {
+    layout: { background: { color: 'transparent' }, textColor: '#64748b', fontSize: 10 },
+    grid: { vertLines: { visible: false }, horzLines: { color: 'rgba(255,255,255,0.05)' } },
+    rightPriceScale: { borderVisible: false },
+    timeScale: { visible: false, borderVisible: false },
+    crosshair: { horzLine: { visible: false }, vertLine: { visible: false } },
+    height: 82,
+  });
+  areaSeries = tvChart.addAreaSeries({
+    lineColor: '#00ff88',
+    topColor: 'rgba(0, 255, 136, 0.32)',
+    bottomColor: 'rgba(0, 255, 136, 0.0)',
+    lineWidth: 2,
+  });
+}
+initChart();
+
+function colorOf(v) {
+  if (v === true) return '#00ff88';
+  if (v === false) return '#ff2a5f';
+  return '#ffb800';
+}
+function pillCls(v) {
+  if (v === true) return 'g';
+  if (v === false) return 'r';
+  return 'y';
+}
+
+function ringSVG(t) {
+  const r = 40, c = 2 * Math.PI * r;
+  const seg = c * 0.21, gap = c - seg;
+  const vals = [t.f_rug, t.f_bundle, t.f_whales, t.f_heat];
+  const arcs = vals.map((v, i) => {
+    const off = -i * (c * 0.25);
+    return `<circle cx="48" cy="48" r="${r}" fill="none" stroke="${colorOf(v)}" stroke-width="6.5"
+      stroke-dasharray="${seg} ${gap}" stroke-dashoffset="${off}" stroke-linecap="round" />`;
+  }).join('');
+  return `<svg viewBox="0 0 96 96">
+    <circle cx="48" cy="48" r="${r}" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="6.5" />
+    ${arcs}
+  </svg>`;
+}
+
+function drawEquityCurve(eq, buys, closed) {
+  if (!areaSeries) return;
+  const t = Math.floor(Date.now() / 1000);
+  areaSeries.update({ time: t, value: eq });
+  if (buys > lastBuys) {
+    markers.push({ time: t, position: 'belowBar', color: '#00ff88', shape: 'arrowUp', text: 'BUY' });
+    areaSeries.setMarkers(markers);
+    lastBuys = buys;
+  }
+  if (closed > lastClosed) {
+    markers.push({ time: t, position: 'aboveBar', color: '#ff2a5f', shape: 'arrowDown', text: 'EXIT' });
+    areaSeries.setMarkers(markers);
+    lastClosed = closed;
+  }
+}
+
+async function tick() {
+  try {
+    const res = await fetch('/api/state');
+    const d = await res.json();
+    if (d.profile) {
+      document.getElementById('profile-tag').textContent = `${d.profile} • 0 SOL REAL`;
+      document.title = `PUMP.GROK // ${d.profile} BOT FLOW`;
+    }
+    document.getElementById('clock').textContent = new Date().toLocaleTimeString();
+
+    const eq = d.total_equity_sol;
+    const closed = d.stats.wins + d.stats.losses;
+    drawEquityCurve(eq, d.stats.buys, closed);
+    if (d.daily_loss_halted) {
+      document.getElementById('curve-status').textContent = `DAILY LOSS HALT (${d.daily_loss_limit_pct}%) • TRAVADO`;
+    } else if (d.paused) {
+      document.getElementById('curve-status').textContent = `ENTRADAS PAUSADAS • EXIT GUARD ATIVO`;
+    } else if (d.target_hit) {
+      document.getElementById('curve-status').textContent = `META ${d.target_mult}x ATINGIDA • LUCRO TRAVADO`;
+    } else {
+      document.getElementById('curve-status').textContent = `META: ${d.target_mult || 2.0}x • ATIVO`;
+    }
+    document.getElementById('btn-pause').textContent = d.paused ? 'RETOMAR ENTRADAS' : 'PAUSAR ENTRADAS';
+
+    const mult = eq / d.initial_sol;
+    const pnlPct = (mult - 1) * 100;
+    document.getElementById('eq-val').textContent = eq.toFixed(4) + ' SOL';
+    const multEl = document.getElementById('eq-mult');
+    multEl.textContent = mult.toFixed(2) + 'x';
+    multEl.className = 'mult' + (pnlPct < 0 ? ' neg' : '');
+    document.getElementById('free-sol').textContent = d.sol_balance.toFixed(4) + ' SOL';
+    const pnlEl = document.getElementById('pnl-pct');
+    pnlEl.textContent = `${pnlPct >= 0 ? '+' : ''}${pnlPct.toFixed(2)}%`;
+    pnlEl.className = pnlPct >= 0 ? 'green' : 'red';
+
+    const kills = d.stats.killed_rug + d.stats.killed_bundle + d.stats.killed_timeout
+      + (d.stats.killed_dev_watch || 0) + (d.stats.killed_wash || 0)
+      + (d.stats.killed_chase || 0) + (d.stats.killed_recheck || 0) + (d.stats.killed_stale || 0);
+    const wr = closed > 0 ? (d.stats.wins / closed * 100) : 0;
+
+    document.getElementById('a-rug').textContent = `Rug: ${d.stats.killed_rug || 0}`;
+    document.getElementById('a-bundle').textContent = `Bundle: ${d.stats.killed_bundle || 0}`;
+    document.getElementById('a-dev').textContent = `DevWatch: ${d.stats.killed_dev_watch || 0}`;
+    document.getElementById('a-wash').textContent = `Wash: ${d.stats.killed_wash || 0}`;
+    document.getElementById('a-chase').textContent = `Anti-Chase: ${d.stats.killed_chase || 0}`;
+    document.getElementById('a-recheck').textContent = `Recheck: ${d.stats.killed_recheck || 0}`;
+    document.getElementById('a-stale').textContent = `Stale: ${d.stats.killed_stale || 0}`;
+
+    document.getElementById('c-seen').textContent = d.stats.tokens_seen;
+    document.getElementById('c-kills').textContent = kills;
+    document.getElementById('c-wr').textContent = wr.toFixed(0) + '%';
+    const pf = Number(d.profit_factor || 0).toFixed(2);
+    const streak = d.win_streak >= 2 ? ` 🔥${d.win_streak}` : '';
+    document.getElementById('c-dumps').textContent = `${pf}${streak}`;
+
+    // Pipeline badges
+    document.getElementById('d-scout').textContent = `${d.stats.tokens_seen} launches`;
+    document.getElementById('d-rug').textContent = `${d.stats.killed_rug} killed`;
+    document.getElementById('d-bundle').textContent = `${d.stats.killed_bundle} killed`;
+    document.getElementById('d-chief').textContent = `${d.stats.buys} buys`;
+    document.getElementById('d-exit').textContent = `${d.positions.length} open`;
+    document.getElementById('ag-6').classList.toggle('active', d.stats.buys > 0);
+    document.getElementById('ag-7').classList.toggle('active', d.positions.length > 0);
+
+    // Rings arena
+    document.getElementById('arena-count').textContent = `${d.tracked.length} ATIVOS`;
+    const arena = document.getElementById('rings-arena');
+    if (d.tracked.length === 0) {
+      arena.innerHTML = '<div class="empty">Escutando lançamentos do Pump.fun...</div>';
+    } else {
+      arena.innerHTML = d.tracked.map(t => {
+        const ready = t.f_rug && t.f_bundle && t.f_whales && t.f_heat;
+        const src = t.source || 'PUMP';
+        return `
+          <a href="https://dexscreener.com/solana/${t.mint}" target="_blank" style="text-decoration:none;color:inherit;">
+          <div class="ring-node ${ready ? 'buy-ready' : ''}">
+            <div style="font-size:9px;color:var(--cyan);font-weight:700;margin-bottom:4px;letter-spacing:.6px;">${src}</div>
+            <div class="svg-wrap">
+              ${ringSVG(t)}
+              <div class="center-info">
+                <div class="sym">$${t.symbol}</div>
+                <div class="vol">${t.vol_sol.toFixed(1)} SOL</div>
+              </div>
+            </div>
+            <div class="pills">
+              <span class="p ${pillCls(t.f_rug)}">R</span>
+              <span class="p ${pillCls(t.f_bundle)}">B</span>
+              <span class="p ${pillCls(t.f_whales)}">W</span>
+              <span class="p ${pillCls(t.f_heat)}">H</span>
+            </div>
+          </div>
+          </a>`;
+      }).join('');
+    }
+
+    // Positions
+    document.getElementById('pos-badge').textContent = `${d.positions.length} / ${d.max_open}`;
+    const posWrap = document.getElementById('pos-wrap');
+    if (d.positions.length === 0) {
+      posWrap.innerHTML = '<div class="empty">Aguardando moeda 4/4 verde...</div>';
+    } else {
+      posWrap.innerHTML = d.positions.map(p => {
+        const neg = p.pnl_pct < 0;
+        return `
+          <a href="https://dexscreener.com/solana/${p.mint}" target="_blank" style="text-decoration:none;color:inherit;">
+          <div class="pos-card ${neg ? 'loss' : ''}">
+            <div class="pos-row">
+              <span class="pos-sym">$${p.symbol} ↗</span>
+              <span class="pos-pnl ${neg ? 'red' : 'green'}">${p.pnl_pct >= 0 ? '+' : ''}${p.pnl_pct.toFixed(1)}%</span>
+            </div>
+            <div class="pos-meta">
+              <span>${p.current_value_sol.toFixed(4)} SOL</span>
+              <span>${p.tp1_hit ? 'TP1✓ TRAILING' : 'EXIT GUARD'}</span>
+            </div>
+          </div>
+          </a>`;
+      }).join('');
+    }
+
+    // Closed trades
+    const closedEl = document.getElementById('closed-feed');
+    const ct = d.closed_trades || [];
+    if (ct.length === 0) {
+      closedEl.innerHTML = '<div class="empty" style="padding:12px 0;">Nenhum trade fechado ainda</div>';
+    } else {
+      closedEl.innerHTML = ct.slice().reverse().map(t => {
+        const win = t.pnl_sol >= 0;
+        return `<div class="f-item ${win ? 'buy' : 'kill'}"><b>$${t.symbol}</b> (${t.reason}) — <span class="${win ? 'green' : 'red'}">${t.pnl_pct >= 0 ? '+' : ''}${t.pnl_pct}% (${t.pnl_sol >= 0 ? '+' : ''}${t.pnl_sol} SOL)</span></div>`;
+      }).join('');
+    }
+
+    // Feed
+    document.getElementById('feed').innerHTML = d.logs.slice().reverse().map(l => {
+      const c = l.includes('BUY') ? 'buy' : (l.includes('KILL') ? 'kill' : '');
+      return `<div class="f-item ${c}">${l}</div>`;
+    }).join('');
+  } catch (e) {}
+}
+async function togglePause() {
+  await fetch('/api/pause', { method: 'POST' });
+  tick();
+}
+async function liquidateAll() {
+  await fetch('/api/liquidate', { method: 'POST' });
+  tick();
+}
+tick();
+setInterval(tick, 1000);
+</script>
+</body>
+</html>
